@@ -1,5 +1,6 @@
 """SkillSwap Nexus — offline-ready student exchange platform, Python 3.9+."""
 import argparse
+import admin_console
 import hashlib
 import hmac
 import json
@@ -88,6 +89,7 @@ def init_db():
         CREATE INDEX IF NOT EXISTS swap_receiver ON swaps(receiver);
         CREATE INDEX IF NOT EXISTS message_swap ON messages(swap_id,id);
         ''')
+        c.executescript(admin_console.SCHEMA)
         # Seed fictional profiles once, only into a new database.
         if os.environ.get('SKILLSWAP_PUBLIC') != '1' and c.execute('SELECT COUNT(*) FROM users').fetchone()[0] == 0:
             profiles = [
@@ -184,6 +186,8 @@ class Handler(BaseHTTPRequestHandler):
         row = c.execute('SELECT user_id FROM sessions WHERE token=? AND expires>?',(hashlib.sha256(token.encode()).hexdigest(),int(time.time()))).fetchone()
         if not row:
             raise APIError(401,'Please sign in first.')
+        if c.execute('SELECT 1 FROM suspended_users WHERE user_id=?',(row['user_id'],)).fetchone():
+            raise APIError(403,'Account suspended.')
         return row['user_id']
 
     def new_session(self,c,uid):
@@ -207,7 +211,7 @@ class Handler(BaseHTTPRequestHandler):
             if not path.startswith('/api/'):
                 if method != 'GET':
                     raise APIError(405,'Method not allowed.')
-                files = {'/':'index.html','/static/app.js':'app.js','/static/style.css':'style.css','/favicon.svg':'favicon.svg'}
+                files = {'/':'index.html','/static/app.js':'app.js','/static/style.css':'style.css','/favicon.svg':'favicon.svg','/admin':'admin.html','/admin/':'admin.html','/static/admin.js':'admin.js','/static/admin.css':'admin.css'}
                 if path not in files:
                     raise APIError(404,'Not found.')
                 file = ROOT / 'static' / files[path]
@@ -228,6 +232,8 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(500,{'error':'Server error. Please try again.'})
 
     def api(self,c,method,path,data):
+        if path.startswith('/api/admin/'):
+            return admin_console.api(self,c,method,path,data)
         if method=='GET' and path=='/api/health':
             return {'status':'ok','database':'PostgreSQL' if DATABASE_URL else 'SQLite','app':'SkillSwap Nexus'},None
         if method=='POST' and path in ('/api/login','/api/register','/api/demo'):
@@ -250,6 +256,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not user or not password_ok(password,user['password']):
                     raise APIError(401,'Incorrect email or password.')
                 uid = user['id']
+            if c.execute('SELECT 1 FROM suspended_users WHERE user_id=?',(uid,)).fetchone():
+                raise APIError(403,'Account suspended.')
             return {'me':profile(c,uid)},self.new_session(c,uid)
         if method=='POST' and path=='/api/logout':
             c.execute('DELETE FROM sessions WHERE token=?',(hashlib.sha256(self.token().encode()).hexdigest(),))
@@ -262,7 +270,7 @@ class Handler(BaseHTTPRequestHandler):
             return {'me':profile(c,uid)},None
         if method=='GET' and path=='/api/discover':
             me = profile(c,uid)
-            people = [profile(c,r['id']) for r in c.execute('SELECT id FROM users WHERE id != ?',(uid,))]
+            people = [profile(c,r['id']) for r in c.execute('SELECT id FROM users WHERE id != ? AND id NOT IN (SELECT user_id FROM suspended_users)',(uid,))]
             for p in people:
                 p['match'] = match_score(me,p)
             return {'people':sorted(people,key=lambda p:(-p['match'],p['name']))},None
@@ -292,6 +300,8 @@ class Handler(BaseHTTPRequestHandler):
             if type(receiver) is not int or receiver==uid:
                 raise APIError(400,'Choose another student.')
             profile(c,receiver)
+            if c.execute('SELECT 1 FROM suspended_users WHERE user_id=?',(receiver,)).fetchone():
+                raise APIError(403,'Student is not available.')
             offer,want,note = field(data,'offer',50),field(data,'want',50),field(data,'note',300,0)
             for who,skill in [(uid,offer),(receiver,want)]:
                 if not c.execute("SELECT 1 FROM skills WHERE user_id=? AND kind='teach' AND LOWER(title)=LOWER(?)",(who,skill)).fetchone():
