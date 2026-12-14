@@ -62,7 +62,7 @@ def application(environ, start_response):
         if not path.startswith('/api/'):
             if method != 'GET':
                 raise app.APIError(405, 'Method not allowed.')
-            files = {'/': 'index.html', '/static/app.js': 'app.js', '/static/style.css': 'style.css', '/favicon.svg': 'favicon.svg'}
+            files = {'/': 'index.html', '/static/app.js': 'app.js', '/static/style.css': 'style.css', '/favicon.svg': 'favicon.svg', '/admin': 'admin.html', '/admin/': 'admin.html', '/static/admin.js': 'admin.js', '/static/admin.css': 'admin.css'}
             if path not in files:
                 raise app.APIError(404, 'Not found.')
             file = app.ROOT / 'static' / files[path]
