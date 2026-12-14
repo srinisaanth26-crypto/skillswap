@@ -1,4 +1,4 @@
-"""WSGI entry point for a small public hackathon pilot (Render)."""
+"""WSGI entry point for the SkillSwap Nexus platform (Render)."""
 import json
 import mimetypes
 import os
@@ -69,7 +69,7 @@ def application(environ, start_response):
             body = file.read_bytes()
             if path == '/static/app.js':
                 # Never advertise the shared local-only demonstration login online.
-                body = body.replace(b'<button class="btn outline" data-action="demo">Explore demo account \xe2\x86\x97</button><p class="hint">Demo profiles are fictional and included for judging.</p>', b'<p class="hint">Hackathon pilot: use a test account and avoid sharing sensitive information.</p>')
+                body = body.replace(b'<button class="btn outline" data-action="demo">Explore demo account \xe2\x86\x97</button><p class="hint">Demo profiles are fictional and included for judging.</p>', b'<p class="hint">Protect your privacy. Avoid sharing sensitive personal information.</p>')
             return respond(200, body, content_type=mimetypes.guess_type(str(file))[0] or 'application/octet-stream')
         if method not in ('GET', 'POST', 'DELETE'):
             raise app.APIError(405, 'Method not allowed.')
