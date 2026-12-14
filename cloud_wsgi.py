@@ -14,6 +14,35 @@ import app
 
 app.init_db()
 
+# Dedicated fictional demonstration profiles, with salted password hashes only.
+# Never overwrite an existing account or its skills.
+def provision_demo_profiles():
+    profiles = [
+        ('Alex Morgan (Demo)', 'nexus.demo01@example.com', 'b1eb26c63fce96032768a71fa9b3c384:16eb291d55c2c57bd0c58236e9853ad9a7168da24dd403273ee97d1ee1851941', 'AI & ML', 'Python', 'Technology', 'UI/UX Design', 'Design'),
+        ('Ananya Rao (Demo)', 'nexus.demo02@example.com', 'ce9fedec5374e9a7a0f62703f0e9b787:3183385440ffdd1c4cd5abc7170d6a929982557492927917ab8daeef2811fa50', 'Design', 'UI/UX Design', 'Design', 'Python', 'Technology'),
+        ('Arjun Kumar (Demo)', 'nexus.demo03@example.com', '08ea9e092407dfdf67dd7da7a419909e:088ac130f583ae2159371ebd3f3ce26416d1ca92cde97318fac20c4d2e6c63c2', 'Computer Science', 'Web Development', 'Technology', 'Video Editing', 'Creative'),
+        ('Meera Shah (Demo)', 'nexus.demo04@example.com', 'c9e59235f9dd5d6f1dc42e6b9a92a6e8:66bfe06a9801af970b35a7d57b733ca644611dda42e30369e0b487af94a24bd2', 'Business Administration', 'Public Speaking', 'Business', 'Python', 'Technology'),
+        ('Kavin Raj (Demo)', 'nexus.demo05@example.com', '79ab6279def27c1f7377fbac1586b01a:dc9a304b749db11c4cf3f9be2992f12d1a39531ea407b09f671d0104e0574faa', 'Media Studies', 'Video Editing', 'Creative', 'Web Development', 'Technology'),
+    ]
+    verified = 0
+    with app.database() as c:
+        c.execute('BEGIN IMMEDIATE')
+        for name, email, hashed, course, teach, teach_cat, learn, learn_cat in profiles:
+            row = c.execute('SELECT id,password FROM users WHERE email=?', (email,)).fetchone()
+            if row is None:
+                uid = c.execute('INSERT INTO users(name,email,password,course,bio,created) VALUES(?,?,?,?,?,?)',
+                                (name,email,hashed,course,'Fictional demo profile for exploring SkillSwap.',int(time.time()))).lastrowid
+                c.executemany('INSERT INTO skills(user_id,kind,title,category) VALUES(?,?,?,?)',
+                              [(uid,'teach',teach,teach_cat),(uid,'learn',learn,learn_cat)])
+                row = c.execute('SELECT id,password FROM users WHERE email=?', (email,)).fetchone()
+            if row is not None and row['password'] == hashed:
+                verified += 1
+    print(f'SkillSwap demo profiles: {verified}/5 verified in database', flush=True)
+
+
+if app.DATABASE_URL:
+    provision_demo_profiles()
+
 # Per-worker, bounded, basic abuse prevention for authentication endpoints.
 _attempts = {}
 _lock = threading.Lock()
