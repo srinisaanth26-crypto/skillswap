@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: skillswap-nexus
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 --timeout 60 cloud_wsgi:application
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: skillswap-nexus-db
+          property: connectionString
+      - key: SKILLSWAP_PUBLIC
+        value: '1'
+databases:
+  - name: skillswap-nexus-db
+    plan: free
+    region: singapore
+    ipAllowList: []
